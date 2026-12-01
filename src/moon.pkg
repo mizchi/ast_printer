@@ -1,8 +1,9 @@
 import {
-  "moonbitlang/core/list",
   "moonbitlang/parser/syntax",
+  "moonbitlang/parser/fmt",
   "moonbitlang/parser/attribute",
-  "moonbitlang/parser/basic",
+  "moonbitlang/lexer/basic",
+  "moonbitlang/core/list",
 }
 
 import {
