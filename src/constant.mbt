@@ -33,19 +33,29 @@ pub fn print_constant(buf : StringBuilder, c : @syntax.Constant) -> Unit {
     }
     Float(s) => {
       buf.write_string(s)
-      if not(s.contains(".")) {
+      if !s.contains(".") {
         buf.write_string(".0")
       }
       buf.write_char('F')
     }
     Double(s) => {
       buf.write_string(s)
-      if not(s.contains(".")) {
+      if !s.contains(".") {
         buf.write_string(".0")
       }
     }
     String(repr) => {
       buf.write_char('"')
+      buf.write_string(repr)
+      buf.write_char('"')
+    }
+    Regex(repr) => {
+      buf.write_string("re\"")
+      buf.write_string(repr)
+      buf.write_char('"')
+    }
+    BytesRegex(repr) => {
+      buf.write_string("reb\"")
       buf.write_string(repr)
       buf.write_char('"')
     }

@@ -17,7 +17,7 @@ pub fn print_code(parsed : (@syntax.Impls, Array[@basic.Report])) -> String? {
 ///|
 /// Print a list of top-level implementations to a string.
 pub fn print_impls(impls : @syntax.Impls) -> String {
-  let buf = StringBuilder::new()
+  let buf = StringBuilder()
   for impl_ in impls {
     print_impl(buf, impl_)
     buf.write_char('\n')
@@ -35,6 +35,11 @@ fn print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
       print_fun_decl(buf, fun_decl)
       print_decl_body(buf, decl_body)
     }
+    TopTypeDef({ components: ExtensibleEnum(_) | ExtendEnum(_), .. })
+    | TopExtend(_)
+    | TopImport(_)
+    | TopExpr(_) =>
+      buf.write_string(@fmt.impls_to_string(@list.singleton(impl_)))
     TopTypeDef(type_decl) => {
       print_doc_string(buf, type_decl.doc)
       print_attributes(buf, type_decl.attrs)
@@ -121,7 +126,6 @@ fn print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
       buf.write_char(' ')
       print_decl_body(buf, body)
     }
-    TopExpr(expr~, ..) => print_expr(buf, expr)
     TopView(
       quantifiers~,
       source_ty~,
@@ -146,7 +150,7 @@ fn print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
         buf.write_string("  ")
         buf.write_string(constr.name.name)
         match constr.args {
-          Some(args) if not(args.is_empty()) => {
+          Some(args) if !args.is_empty() => {
             buf.write_char('(')
             print_constr_params(buf, args)
             buf.write_char(')')
@@ -208,7 +212,12 @@ fn print_impl(buf : StringBuilder, impl_ : @syntax.Impl) -> Unit {
 ///|
 fn print_fun_decl(buf : StringBuilder, decl : @syntax.FunDecl) -> Unit {
   print_visibility(buf, decl.vis)
-  buf.write_string("fn ")
+  if decl.is_async is Some(_) {
+    buf.write_string("async ")
+  }
+  buf.write_string("fn")
+  print_quantifiers(buf, decl.quantifiers)
+  buf.write_char(' ')
   match decl.type_name {
     Some(tn) => {
       print_type_name(buf, tn)
@@ -217,7 +226,6 @@ fn print_fun_decl(buf : StringBuilder, decl : @syntax.FunDecl) -> Unit {
     None => ()
   }
   buf.write_string(decl.name.name)
-  print_quantifiers(buf, decl.quantifiers)
   match decl.decl_params {
     Some(params) => {
       buf.write_char('(')
@@ -241,10 +249,11 @@ fn print_fun_decl(buf : StringBuilder, decl : @syntax.FunDecl) -> Unit {
 fn print_decl_body(
   buf : StringBuilder,
   body : @syntax.DeclBody,
-  indent? : Int = 0,
+  indent~ : Int32 = 0,
 ) -> Unit {
   match body {
-    DeclBody(expr~, ..) => {
+    DeclNone => ()
+    DeclBody(expr~) => {
       buf.write_string("{\n")
       print_indent(buf, indent + 1)
       print_expr(buf, expr, indent=indent + 1)
@@ -293,7 +302,6 @@ fn print_decl_body(
           }
         }
       }
-    DeclNone => ()
   }
 }
 
@@ -310,7 +318,7 @@ fn print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
         buf.write_string("  ")
         buf.write_string(constr.name.name)
         match constr.args {
-          Some(args) if not(args.is_empty()) => {
+          Some(args) if !args.is_empty() => {
             buf.write_char('(')
             print_constr_params(buf, args)
             buf.write_char(')')
@@ -351,11 +359,6 @@ fn print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
       buf.write_string(decl.tycon)
       print_type_params(buf, decl.params)
     }
-    Extern => {
-      buf.write_string("extern type ")
-      buf.write_string(decl.tycon)
-      print_type_params(buf, decl.params)
-    }
     TupleStruct(tys) => {
       buf.write_string("struct ")
       buf.write_string(decl.tycon)
@@ -364,22 +367,20 @@ fn print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
       print_type_list(buf, tys)
       buf.write_char(')')
     }
+    ExtensibleEnum(_) | ExtendEnum(_) =>
+      abort("Expected extensible enum declarations to use the parser formatter")
     Error(ex_decl) => {
       buf.write_string("suberror ")
       buf.write_string(decl.tycon)
       match ex_decl {
         NoPayload => ()
-        SinglePayload(ty) => {
-          buf.write_char(' ')
-          print_type(buf, ty)
-        }
         EnumPayload(constrs) => {
           buf.write_string(" {\n")
           for constr in constrs {
             buf.write_string("  ")
             buf.write_string(constr.name.name)
             match constr.args {
-              Some(args) if not(args.is_empty()) => {
+              Some(args) if !args.is_empty() => {
                 buf.write_char('(')
                 print_constr_params(buf, args)
                 buf.write_char(')')
@@ -393,11 +394,11 @@ fn print_type_decl(buf : StringBuilder, decl : @syntax.TypeDecl) -> Unit {
       }
     }
   }
-  if not(decl.deriving.is_empty()) {
+  if !decl.deriving.is_empty() {
     buf.write_string(" derive(")
     let mut first = true
     for d in decl.deriving {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
@@ -412,11 +413,11 @@ fn print_trait_decl(buf : StringBuilder, decl : @syntax.TraitDecl) -> Unit {
   print_visibility(buf, decl.vis)
   buf.write_string("trait ")
   buf.write_string(decl.name.name)
-  if not(decl.supers.is_empty()) {
+  if !decl.supers.is_empty() {
     buf.write_string(" : ")
     let mut first = true
     for super_ in decl.supers {
-      if not(first) {
+      if !first {
         buf.write_string(" + ")
       }
       first = false
@@ -467,20 +468,20 @@ fn print_quantifiers(
   buf : StringBuilder,
   quantifiers : @list.List[@syntax.TypeVarBinder],
 ) -> Unit {
-  if not(quantifiers.is_empty()) {
+  if !quantifiers.is_empty() {
     buf.write_char('[')
     let mut first = true
     for q in quantifiers {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
       buf.write_string(q.name)
-      if not(q.constraints.is_empty()) {
+      if !q.constraints.is_empty() {
         buf.write_string(" : ")
         let mut first_c = true
         for c in q.constraints {
-          if not(first_c) {
+          if !first_c {
             buf.write_string(" + ")
           }
           first_c = false
@@ -497,11 +498,11 @@ fn print_type_params(
   buf : StringBuilder,
   params : @list.List[@syntax.TypeDeclBinder],
 ) -> Unit {
-  if not(params.is_empty()) {
+  if !params.is_empty() {
     buf.write_char('[')
     let mut first = true
     for p in params {
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       first = false
@@ -521,7 +522,7 @@ fn print_constr_params(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -548,7 +549,7 @@ fn print_trait_method_params(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -591,7 +592,7 @@ fn print_parameters(
 ) -> Unit {
   let mut first = true
   for p in params {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false

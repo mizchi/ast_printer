@@ -4,10 +4,10 @@
 fn assert_roundtrip(source : String) -> Unit raise {
   let (impls1, errors1) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors1.length(), 0)
-  let printed1 = print_impls(impls1)
+  let printed1 = @src.print_impls(impls1)
   let (impls2, errors2) = @moonbitlang/parser.parse_string(printed1)
   assert_eq(errors2.length(), 0)
-  let printed2 = print_impls(impls2)
+  let printed2 = @src.print_impls(impls2)
   assert_eq(printed1, printed2)
 }
 
@@ -17,14 +17,14 @@ test "print_code with valid source" {
     #|fn hello() -> String {
     #|  "hello"
     #|}
-  let result = print_code(@moonbitlang/parser.parse_string(source))
+  let result = @src.print_code(@moonbitlang/parser.parse_string(source))
   assert_true(result is Some(_))
 }
 
 ///|
 test "print_code with parse error" {
   let source = "fn invalid { {"
-  let result = print_code(@moonbitlang/parser.parse_string(source))
+  let result = @src.print_code(@moonbitlang/parser.parse_string(source))
   assert_true(result is None)
 }
 
@@ -36,7 +36,7 @@ test "print simple function" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(result, content="fn add(a : Int, b : Int) -> Int {\n\ta + b\n}\n")
 }
 
@@ -49,7 +49,7 @@ test "print struct" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(result, content="struct Point {\n  x : Int\n  y : Int\n}\n")
 }
 
@@ -63,7 +63,7 @@ test "print enum" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(result, content="enum Color {\n  Red\n  Green\n  Blue\n}\n")
 }
 
@@ -73,7 +73,7 @@ test "print let binding" {
     #|let x : Int = 42
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(result, content="let x : Int = 42\n")
 }
 
@@ -88,7 +88,7 @@ test "print match expression" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(
     result,
     content="fn describe(n : Int) -> String {\n\tmatch n {\n\t\t0 => \"zero\"\n\t\t_ => \"other\"\n\t}\n}\n",
@@ -103,7 +103,7 @@ test "print operator precedence" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(result, content="fn calc() -> Int {\n\t1 + 2 * 3\n}\n")
 }
 
@@ -116,7 +116,7 @@ test "print deprecated attribute" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(
     result,
     content="#deprecated(\"Use bar instead\")\nfn foo() -> Unit {\n\t()\n}\n",
@@ -132,7 +132,7 @@ test "print doc comment" {
     #|}
   let (impls, errors) = @moonbitlang/parser.parse_string(source)
   assert_eq(errors.length(), 0)
-  let result = print_impls(impls)
+  let result = @src.print_impls(impls)
   inspect(
     result,
     content="/// This is a doc comment.\nfn documented() -> Unit {\n\t()\n}\n",
@@ -280,7 +280,7 @@ test "roundtrip: record pattern" {
 test "roundtrip: generic function" {
   assert_roundtrip(
     (
-      #|fn identity[T](x : T) -> T {
+      #|fn[T] identity(x : T) -> T {
       #|  x
       #|}
     ),
@@ -408,9 +408,11 @@ test "roundtrip: loop break continue" {
   assert_roundtrip(
     (
       #|fn find_first(arr : Array[Int]) -> Int {
-      #|  loop arr {
-      #|    [] => break 0
-      #|    [x, .. rest] => if x > 0 { break x } else { continue rest }
+      #|  for remaining = arr[:] {
+      #|    match remaining {
+      #|      [] => break 0
+      #|      [x, .. rest] => if x > 0 { break x } else { continue rest }
+      #|    }
       #|  }
       #|}
     ),
@@ -509,7 +511,7 @@ test "roundtrip: generic struct" {
 test "roundtrip: constraint" {
   assert_roundtrip(
     (
-      #|fn print_all[T : Show](items : Array[T]) -> Unit {
+      #|fn[T : Show] print_all(items : Array[T]) -> Unit {
       #|  ()
       #|}
     ),

@@ -24,7 +24,7 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
     Constr(constr~, args~, is_open~, ..) => {
       print_constructor(buf, constr)
       match args {
-        Some(args) if not(args.is_empty()) => {
+        Some(args) if !args.is_empty() => {
           buf.write_char('(')
           print_constr_pat_args(buf, args)
           if is_open {
@@ -35,6 +35,14 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
         _ => if is_open { buf.write_string("(..)") }
       }
     }
+    ConstrAny(type_name~, ..) => {
+      print_type_name(buf, type_name)
+      buf.write_string("::_")
+    }
+    ConstrUnknown(type_name~, ..) => {
+      print_type_name(buf, type_name)
+      buf.write_string("::..")
+    }
     Or(pat1~, pat2~, ..) => {
       print_pattern(buf, pat1)
       buf.write_string(" | ")
@@ -44,7 +52,7 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_char('(')
       let mut first = true
       for p in pats {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -57,7 +65,7 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_string("{ ")
       let mut first = true
       for f in fields {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -69,8 +77,8 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
           print_pattern(buf, f.pattern)
         }
       }
-      if not(is_closed) {
-        if not(fields.is_empty()) {
+      if !is_closed {
+        if !fields.is_empty() {
           buf.write_string(", ")
         }
         buf.write_string("..")
@@ -81,7 +89,7 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_string("{ ")
       let mut first = true
       for e in elems {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -92,8 +100,8 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
         }
         print_pattern(buf, e.pat)
       }
-      if not(is_closed) {
-        if not(elems.is_empty()) {
+      if !is_closed {
+        if !elems.is_empty() {
           buf.write_string(", ")
         }
         buf.write_string("..")
@@ -103,8 +111,10 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
     Range(lhs~, rhs~, kind~, ..) => {
       print_pattern(buf, lhs)
       match kind {
-        Inclusive | InclusiveMissingEqual => buf.write_string("..=")
+        Inclusive | InclusiveMissingEqual => buf.write_string("..<=")
         Exclusive => buf.write_string("..<")
+        InclusiveReverse => buf.write_string(">=..")
+        ExclusiveReverse => buf.write_string(">..")
       }
       print_pattern(buf, rhs)
     }
@@ -112,6 +122,22 @@ pub fn print_pattern(buf : StringBuilder, pat : @syntax.Pattern) -> Unit {
       buf.write_string(binder.name)
       buf.write_char('(')
       print_constr_pat_args(buf, args)
+      buf.write_char(')')
+    }
+    With(pat~, bindings~, ..) => {
+      buf.write_char('(')
+      print_pattern(buf, pat)
+      buf.write_string(" with ")
+      let mut first = true
+      for binding in bindings {
+        if !first {
+          buf.write_string(", ")
+        }
+        first = false
+        buf.write_string(binding.0.name)
+        buf.write_string(" = ")
+        print_expr(buf, binding.1)
+      }
       buf.write_char(')')
     }
   }
@@ -126,7 +152,7 @@ fn print_array_patterns(
     Closed(pats) => {
       let mut first = true
       for p in pats {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
@@ -136,13 +162,13 @@ fn print_array_patterns(
     Open(before, after, binder) => {
       let mut first = true
       for p in before {
-        if not(first) {
+        if !first {
           buf.write_string(", ")
         }
         first = false
         print_array_pattern(buf, p)
       }
-      if not(first) {
+      if !first {
         buf.write_string(", ")
       }
       match binder {
@@ -201,7 +227,7 @@ fn print_constr_pat_args(
 ) -> Unit {
   let mut first = true
   for arg in args {
-    if not(first) {
+    if !first {
       buf.write_string(", ")
     }
     first = false
@@ -240,7 +266,13 @@ fn print_constructor(buf : StringBuilder, c : @syntax.Constructor) -> Unit {
     Package(pkg) => {
       buf.write_char('@')
       buf.write_string(pkg)
-      buf.write_string("::")
+      buf.write_char('.')
+    }
+    TypeNameWithConstrPackage(type_name~, pkg~) => {
+      print_type_name(buf, type_name)
+      buf.write_string("::@")
+      buf.write_string(pkg)
+      buf.write_char('.')
     }
     NoExtraInfo => ()
   }
